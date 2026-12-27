@@ -2,17 +2,29 @@
 # Model G
 inits_fn <- function() {
   init_list <- list(
-    alpha = as.numeric(mvtnorm::rmvnorm(1, matrix(alpha_hat, ncol = 1), sigma = 0.1*diag(dim_0))),
+    alpha = as.numeric(mvtnorm::rmvnorm(
+      1,
+      matrix(alpha_hat, ncol = 1),
+      sigma = 0.1 * diag(dim_0)
+    )),
     #alpha = rnorm(P_fixed, alpha_hat[-1], 0.1),
-    beta  = as.numeric(mvtnorm::rmvnorm(1, matrix(beta_hat, ncol = 1), sigma = 0.1*diag(P))),
-    
+    beta = as.numeric(mvtnorm::rmvnorm(
+      1,
+      matrix(beta_hat, ncol = 1),
+      sigma = 0.1 * diag(P)
+    )),
+
     # Subject-level random effects
     #z_theta = rnorm(n_subjects, 0, 1),
-    
+
     # Always include log_sigma and log_sigma_theta
-    log_sigma        = rnorm(1, constants_list$mu_sigma, sd = constants_list$nu_sigma),
-    log_sigma_theta  = rnorm(n_ROI, constants_list$nu_sigma_theta, sd = constants_list$nu_sigma_theta),
-    
+    log_sigma = rnorm(1, constants_list$mu_sigma, sd = constants_list$nu_sigma),
+    log_sigma_theta = rnorm(
+      n_ROI,
+      constants_list$mu_sigma_theta,
+      sd = constants_list$nu_sigma_theta
+    ),
+
     # Smoothing parameter
     log_tau = rnorm(1, constants_list$mu_tau, sd = 0.1)
   )
