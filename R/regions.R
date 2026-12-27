@@ -5,19 +5,6 @@ lobe_coords <- tibble::tibble(
   rotation = pi*c(-7/10, -7/10, -1/3, 0, 3/5, -3/5, NA)
 )
 
-# Define lobes manually
-lobe_map <- list(
-  global = c("global"),
-  frontal   = c("cdmdfr", "frpole", "lobfr", "mobfr", "paracn", "parsopc", "parsobis", 
-                "parstgris", "precn", "rrmdfr", "sufr"),
-  parietal  = c("ifpl", "pc", "postcn", "sm", "supl"),
-  temporal  = c("bankssts", "ehinal", "fusiform", "iftm", "mdtm", "parahpal", 
-                "sutm", "tmpole", "trvtm"),
-  occipital = c("cuneus", "lingual", "locc", "pericc"),
-  cingulate = c("cdacate", "ihcate", "ptcate", "rracate"),
-  insula   = c("insula")
-)
-
 # Define adjacency relationships between ROI
 connections <- list(
   # Frontal Lobe
@@ -230,14 +217,10 @@ if(T) {
 }
 
 
-# Subset adjacency matrix
-wb_sub <- list()
-W_l <- list()
-for(lobe in lobe_levels[-7]) {
-  sub_ROIs <- ROI_lobe$ROI[ROI_lobe$lobe == lobe]
-  W_l[[lobe]] <- adj_matrix[sub_ROIs, sub_ROIs, drop = FALSE]
-
-  # nb from subsetted adjacency matrix
-  nb_sub  <- mat2listw(W_l[[lobe]], style = "B", zero.policy = TRUE)$neighbours
-  wb_sub[[lobe]]  <- nb2WB(nb_sub)
-}
+# Adjacency among the simulated ROIs (row order = ROI index)
+sel <- unlist(sim_ROIs, use.names = FALSE)
+W <- adj_matrix[sel, sel]
+stopifnot(igraph::is_connected(
+  graph_from_adjacency_matrix(W, mode = "undirected")
+))
+nb_sim <- nb2WB(mat2listw(W, style = "B", zero.policy = TRUE)$neighbours)

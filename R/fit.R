@@ -202,16 +202,16 @@ if(!is.na(hemisphere)) {
   constants_list$mu_sigma_phi <- as.numeric(log(sigma_hat_phi))
   constants_list$nu_sigma_phi <- 1
   constants_list$n_ROI <- as.integer(n_ROI)
-  constants_list$adj <- as.numeric(wb_sub$temporal$adj)
-  constants_list$weights <- wb_sub$temporal$weights
-  constants_list$num <- wb_sub$temporal$num
-  constants_list$L <- length(wb_sub$temporal$adj)
+  constants_list$adj <- as.numeric(nb_sim$adj)
+  constants_list$weights <- nb_sim$weights
+  constants_list$num <- nb_sim$num
+  constants_list$L <- length(nb_sim$adj)
   constants_list$ROI <- as.integer(sim_df$ROI)
 }
 
 #
 sim_code <- if (!is.na(hemisphere)) sim_code_ROI else sim_code_global
-cluster_export <- c('hemisphere', 'lobe_model', 'stratify_by', 'RE_slopes',
+cluster_export <- c('hemisphere', 'stratify_by', 'RE_slopes',
                     'subj_model',
                     'sim_code', 'data_list', 'constants_list', 'inits_fn',
                     'propCov_beta',
