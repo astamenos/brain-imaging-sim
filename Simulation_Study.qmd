@@ -88,7 +88,7 @@ subj_model <- 'G'
 y_trans <- 'scaled'
 
 # MCMC options
-n_iter <- 10000
+n_iter <- 20000
 n_burnin <- 0.2*n_iter
 thin <- 1
 n_chains <- 3
@@ -567,7 +567,7 @@ B <- sim_list$B
 X <- sim_list$X
 S <- sim_list$S
 dim_0 <- sim_list$dim_0
-P <- sim_list$P
+P <- ncol(B)   # all lobes (L x per-lobe P)
 dim_bs <- dim_0 + P
 L <- sim_list$L
 idx_sm <- sim_list$idx_sm
@@ -596,7 +596,7 @@ plt <- ggplot(sim_df) +
 print(plt)
 ```
 
-```{r}
+<!-- ```{r}
 # Pivot to calculate ROI correlations
   hCT_wide <- sim_df %>%
     group_by(subject, ROI) %>%
@@ -684,7 +684,7 @@ ggplot(adj_df, aes(x = factor(from, levels = ROI_order),
   )
 
 # Rename basis columns
-colnames(B) <- paste0('b', str_pad(seq_len(P*L),
+colnames(B) <- paste0('b', str_pad(seq_len(P),
                                    if_else(P < 100, 2, 3), 
                                    pad = 0))
 # Add basis matrix to the dataframe
@@ -864,55 +864,29 @@ ggplot(sim_df) +
   theme(panel.background = element_rect(fill = "grey80", colour = "grey60")) +
   labs(x = "Age", y = "hCT", title = "LOESS Smoothed Trajectories by Lobe")
 
-```
+``` -->
 
 # Model Fitting
 ## mgcv
 ```{r mgcv}
-# Smoother basis (for fitting)
-if(!is.na(stratify_by)) {
-  smooth_term <- sprintf(
-    " + s(age_sc, bs = '%s', k = %d, m = 2, id = 1) + s(age_sc, by=%s, bs = '%s', k = %i, m = 1, id = 2)",
-    bs, K_global, 
-    stratify_by, bs, K_stratum
-  )
-} else {
-  smooth_term <- sprintf(
-    " + s(age_sc, bs = '%s', k = %i, m = c(%i, %i), id = 1)",
-    bs, K_global, d, M
-  )
-}
-
-fixed_term <- "hCT_sc ~ 1 "
-formula_text <- paste0(fixed_term, smooth_term)
-
-## LMM fit to extract empirical priors
-GAM_formula <- as.formula(paste0(
-  formula_text, 
-  #if(RE_slopes) " + (1 + age_sc||subject)" else " + (1|subject)",
-  if(!is.na(hemisphere)) "+ s(ROI, bs='re') + s(subject, by = ROI, bs='re')" else ""
-))
-
-# GAM fit for initial values
-GAM_fit <- mgcv::gam(GAM_formula, data = sim_df)
-print(summary(GAM_fit))
-
-# Estimated regression coefficients
-gamma_hat <- GAM_fit$coefficients[1:dim_bs]
-alpha_hat <- gamma_hat[-(idx_sm+1)]
-beta_hat <- gamma_hat[idx_sm+1]
-propCov_beta <- diag(P) #+ 1
-dimnames(propCov_beta) <- list(
-  c(paste0('beta[', 1:P, ']')), 
-  c(paste0('beta[', 1:P, ']'))
+# Initial values from the model's own design
+fit <- lme4::lmer(
+  hCT_sc ~ 0 + X + B + (1 | ROI) + (1 | ROI:subject),
+  data = sim_df
 )
+coefs     <- unname(lme4::fixef(fit))
+alpha_hat <- coefs[1:dim_0]
+beta_hat  <- coefs[dim_0 + 1:P]
 
-# Estimated variance components
-VarComp <- gam.vcomp(GAM_fit)
-sigma_hat <- sqrt(GAM_fit$sig2)
-tau_hat <- sqrt(VarComp[1])
-sigma_hat_phi <- sqrt(VarComp[2])
-sigma_hat_theta <- sqrt(VarComp[3])
+propCov_beta <- diag(P)
+dimnames(propCov_beta) <- rep(list(paste0("beta[", 1:P, "]")), 2)
+
+vc  <- as.data.frame(lme4::VarCorr(fit))
+sds <- setNames(vc$sdcor, vc$grp)
+sigma_hat       <- sds[["Residual"]]
+sigma_hat_theta <- sds[["ROI:subject"]]
+sigma_hat_phi   <- max(sds[["ROI"]], 0.01)
+tau_hat <- sqrt(drop(t(beta_hat) %*% S %*% beta_hat) / P)
 ```
 
 ## NIMBLE
@@ -1161,7 +1135,7 @@ samples_list <- pbapply::pblapply(1:n_chains,function(chain_id) {
   
   if (subj_model == 'G') {
     monitors <- c('eta_pred')
-    config$addMonitors('s_age')
+    # config$addMonitors('s_age')
   } else if (subj_model == 'GS') {
     config$removeSamplers('beta_subj')
     config$addSampler('beta_subj', type = 'RW_block', 
@@ -1197,8 +1171,9 @@ rm(samples_list)
 # Check convergence
 params <- c(params_alpha, params_beta, params_varcomp)
 gelman_rubin <- coda::gelman.diag(samples[,params], 
-                                  multivariate = F)
+                                  multivariate = T)
 print(gelman_rubin)
+print(coda::effectiveSize(samples[, params]))
 
 # Plot traceplots
 samples_long <- mcmc_to_long(samples, keep = params)
