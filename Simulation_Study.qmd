@@ -54,7 +54,6 @@ set.seed(123)
 source('utils.R')
 
 # Simulation settings
-B <- 100L # Not used yet
 n_subjects <- 500L
 n_ROI <- 9L
 n_lobes <- 3L
@@ -239,8 +238,6 @@ ROI_lobe <- tibble(
 # Add basis matrix to the dataframe
 lobe_levels <- lobe_coords$lobe
 
-# Source EDA script
-#source('0x_EDA.R')
 
 # Initialize adjacency matrix with zeros
 if(T) {
@@ -261,13 +258,9 @@ if(T) {
   
   # Create a named vector to map names to indices
   region_lookup <- setNames(ROI_lobe$lobe_ROI_idx, ROI_lobe$ROI)
-  #df$lobe_ROI_idx <- region_lookup[ROI]
-  #BC$lobe_ROI_idx <- region_lookup[BC$ROI]
   
   # Convert adjacency matrix to nb object
-  #dimnames(adj_matrix) <- list(region_lookup[regions], region_lookup[regions])
   nb <- mat2listw(adj_matrix, style = "B", zero.policy = TRUE)$neighbours
-  #names(nb) <- regions
   nb_info <- nb2WB(nb)
   
   # Flatten the connection list into a data frame
@@ -354,7 +347,6 @@ if(T) {
     geom_mark_hull(aes(x = x, y = y, group = lobe, fill = lobe, color = lobe), linewidth = 1.3, alpha = 0.7, concavity = 4) +
     geom_edge_link(color = "gray10", linetype = 'solid', linewidth = 1, alpha = 0.3) +
     geom_node_point(color = 'black', size = 4) +
-    #geom_node_text(aes(x = x_lab, y = y_lab, label = name), repel = TRUE, size = 5) +
     geom_text(data = ROI_layout, aes(x = x_lab, y = y_lab, label = ROI), color = 'black',
               size = 5, , fontface = "bold", show.legend = FALSE, check_overlap = FALSE) +
     scale_color_brewer(palette = "Set2") +
@@ -439,18 +431,15 @@ simulate_CT <- function(n_subjects=n_subjects, n_timepoints=n_timepoints, n_ROI=
   N <- nrow(df)
   
   # Subject-level ROI effects: theta_{i,r} ~ N(phi_r, sigma_theta_true)
-  #phi <- rnorm(n_ROI, mean = 0, sd = sigma_phi_true)
   z <- matrix(mvtnorm::rmvnorm(1, sigma = diag(n_ROI)), nrow = n_ROI)
   
   D_l <- diag(wb_sub$temporal$num)  
   Q_l <- pow(sigma_phi_true, -2)*(D_l - W_l$temporal)
   
   L_l <- chol(Q_l + epsilon_ridge*diag(n_ROI))
-  #L_l_inv <- chol2inv(L_l)
   phi <- backsolve(L_l, z)
   phi <- as.numeric(phi - mean(phi))
   
-  #rho <- alpha_true + phi
   theta <- matrix(NA, nrow = n_subjects, ncol = n_ROI)
   delta <- matrix(NA, nrow = n_subjects, ncol = n_ROI)
   for (r in 1:n_ROI) {
@@ -531,13 +520,9 @@ simulate_CT <- function(n_subjects=n_subjects, n_timepoints=n_timepoints, n_ROI=
   
   # True smoother (sign flip ensure decreasing smoother as age increases)
   smooth_age <- as.vector(X_0 %*% alpha_true + B %*% beta_true)
-   # if(cor(smooth_age, age_sc) > 0) {
-   #   beta_true <- -1*beta_true
-   #   smooth_age <- as.vector(B %*% beta_true)
-   # }
   
   # Simulated (untransformed) hCT
-  hCT <-  #as.vector(X_0 %*% alpha_true) +
+  hCT <-
     smooth_age + theta_vec + #delta_vec*age + 
     epsilon
   
@@ -596,275 +581,6 @@ plt <- ggplot(sim_df) +
 print(plt)
 ```
 
-<!-- ```{r}
-# Pivot to calculate ROI correlations
-  hCT_wide <- sim_df %>%
-    group_by(subject, ROI) %>%
-    summarise(hCT_avg = mean(hCT, na.rm = TRUE), .groups = 'drop') %>%
-    pivot_wider(names_from = ROI, values_from = hCT_avg) %>%
-    select(-subject)
-  
-  cor_matrix <- cor(hCT_wide, use = "pairwise.complete.obs")
-  
-  # Melt matrix to long
-  adj_df <- left_join(adj_df,
-                      cor_matrix %>%
-                        as.data.frame() %>%
-                        tibble::rownames_to_column("from") %>% 
-                        pivot_longer(cols = -from, names_to = "to", values_to = "r"),
-                      by = c('from'='from', 'to'='to')
-  )
-  
-# Correlation heatmap
-ggplot(adj_df, aes(x = factor(from, levels = ROI_order),
-                   y = factor(to, levels = ROI_order))) +
-  
-  # Lobe Background Layer (Uses 'colour' for the border/block outline)
-  # This layer REQUIRES the 'lobe_blocks' data frame to be correctly defined.
-  
-  
-  # Correlation Tiles (Uses 'fill' for the continuous 'r' value)
-  geom_tile(aes(fill = r), color = "white", linewidth = 0.5) +
-  
-  # 1. Continuous Scale for Correlation (r)
-  scale_fill_gradient2(
-    low = "#053061", mid = "white", high = "#67001f",
-    midpoint = 0.5,
-    limits = c(0, 1),
-    oob = scales::squish,
-    breaks = c(0, 0.5, 1),
-    labels = c("0", "0.5", "1"),
-    guide = guide_colorbar(
-      frame.colour = "black",     # <-- adds border around the colorbar
-      frame.linewidth = 0.9,
-      title.position = "top",
-      title.hjust = 0.5,
-      label.position = "left",
-      label.hjust = 0.5,
-      barwidth = unit(0.5, "cm"), 
-      barheight = unit(3, "cm"),
-      title.theme = element_text(
-        size = 13,
-        face = "bold",
-        margin = margin(b = 5)
-      )
-    )
-  ) +
-  
-  geom_rect(data = lobe_blocks,
-            aes(xmin = xmin, xmax = xmax, ymin = ymin, ymax = ymax, color = lobe),
-            fill = NA,
-            inherit.aes = FALSE,
-            alpha = 1,
-            linewidth = 1) +
-  geom_point(data = filter(adj_df, connection==1)) +
-  # 2. Discrete Scale for Lobe Borders (colour)
-  scale_colour_manual(
-    values = lobe_colors, # Use your named color vector
-    aesthetics = "colour", 
-    guide = "none" # Hide the color legend
-  ) +
-  
-  coord_fixed(expand = FALSE) +
-  theme_minimal(base_size = 12) +
-  labs(
-    title = "ROI Trajectory Correlation Heatmap",
-    x = "ROI", 
-    y = "ROI"
-  ) +
-  theme(
-    # Core Theme Elements
-    panel.grid = element_blank(),
-    axis.title = element_text(size = 18, face = "bold"),
-    legend.position = "right",
-    legend.text = element_text(size = 19),
-    plot.title = element_text(size = 21, hjust = 0.5, face = "bold"),
-    axis.text.x = element_text(size = 15, angle = 90, hjust = 0, vjust = 0.25),
-    axis.text.y = element_text(size = 15, angle = 0, hjust = 0, vjust = 0.25),
-  )
-
-# Rename basis columns
-colnames(B) <- paste0('b', str_pad(seq_len(P),
-                                   if_else(P < 100, 2, 3), 
-                                   pad = 0))
-# Add basis matrix to the dataframe
-lobe_levels <- lobe_coords$lobe
-if (!"lobe"     %in% names(sim_df)) sim_df$lobe     <- "global"
-if (!"lobe_idx" %in% names(sim_df)) sim_df$lobe_idx <- 7L
-
-#by_ranges <- build_by_ranges(sc, data_plot = sim_df, stratify_by = stratify_by)
-#print(by_ranges)
-
-# Build a generic "stratum" column in BC (works for sex/lobe/etc.)
-# basis_plot <- BC %>%
-#   mutate(stratum = if (!is.null(stratify_by) && stratify_by %in% names(.))
-#     as.character(.data[[stratify_by]])
-#     else "global")
-# 
-# # Per-basis index map
-# basis_map <- by_ranges %>%
-#   dplyr::rowwise() %>%
-#   dplyr::mutate(basis_idx = list(seq.int(start, end))) %>%
-#   tidyr::unnest(basis_idx) %>%
-#   dplyr::select(stratum, basis_idx, start, end)
-# 
-# # 
-# basis_long <- dplyr::bind_cols(dplyr::select(basis_plot, dplyr::any_of(c(keep_cols, 'age'))),
-#                                tibble::as_tibble(B_pred)) %>%
-#   tidyr::pivot_longer(dplyr::starts_with("b"),
-#                       names_to  = "basis",
-#                       values_to = "value") %>%
-#   dplyr::mutate(basis_idx = as.integer(gsub("^b", "", basis))) %>%
-#   dplyr::left_join(basis_map, by = "basis_idx") %>%
-#   ## keep rows whose observation stratum matches the basis block's stratum
-#   dplyr::filter(stratum == .data$stratum) %>%
-#   ## position within its stratum block:
-#   dplyr::mutate(k_in_stratum = basis_idx - start + 1L) %>%
-#   dplyr::arrange(basis_idx, age) %>%
-#   dplyr::group_by(basis, basis_idx, k_in_stratum, stratum, age) %>%
-#   dplyr::summarise(value = mean(value), .groups = "drop")
-# 
-# # Find end points of each line (or label at max abs value)
-# label_df <- basis_long %>%
-#   group_by(basis) %>%
-#   filter(value == max(value)) %>%
-#   slice(1)
-# 
-# # Sanity check
-# table(basis_long$stratum, basis_long$k_in_stratum)
-# 
-# # Plot
-# plt <- ggplot(basis_long,
-#               aes(x = age, y = value,
-#                   group = basis,
-#                   colour = factor(k_in_stratum))) +
-#   geom_hline(yintercept = 0, linetype = "dashed") +
-#   geom_line(size = 0.8) +
-#   geom_label(data = label_df,
-#              aes(label = basis),
-#              fill = "white", show.legend = FALSE, size = 3) +
-#   scale_colour_brewer("k-th basis\nin stratum",
-#                       palette = "Dark2") +
-#   theme_minimal(base_size = 14) +
-#   theme(
-#     strip.text   = element_text(size = 18, face = "bold"),
-#     legend.title = element_text(size = 14, face = "bold"),
-#     legend.text  = element_text(size = 12),
-#     panel.grid   = element_blank()
-#   ) +
-#   labs(
-#     title = "Spline Basis Functions",
-#     x     = "Age",
-#     y     = "Basis function value"
-#   )
-# 
-# # Put 'global' first, keep other strata in a sensible order
-# lvl <- c(setdiff(unique(basis_long$stratum), "global"), "global")
-# basis_long$stratum <- factor(basis_long$stratum, levels = lvl)
-# 
-# plt_global <- ggplot(filter(basis_long, stratum == 'global'), 
-#                      aes(age, value, group = basis, 
-#                          colour = factor(k_in_stratum))) +
-#   geom_hline(yintercept = 0, linetype = "dashed") +
-#   geom_line(size = 0.8) +
-#   geom_label(data = filter(label_df, stratum == 'global'), 
-#              aes(label = basis), 
-#              fill = "white", show.legend = FALSE, size = 3) +
-#   scale_colour_brewer("k-th basis\nin stratum",
-#                       palette = "Dark2") +
-#   theme_minimal(base_size = 14) +
-#   theme(
-#     strip.text   = element_text(size = 18, face = "bold"),
-#     legend.title = element_text(size = 14, face = "bold"),
-#     legend.text  = element_text(size = 12),
-#     panel.grid   = element_blank()
-#   ) +
-#   labs(
-#     title = "Spline Basis Functions",
-#     x     = "Age",
-#     y     = "Basis function value"
-#   ) +
-#   facet_wrap(~ stratum, drop = FALSE) 
-# 
-# if(!is.na(stratify_by)) {
-#   plt_stratified <- ggplot(filter(basis_long, stratum != 'global'), 
-#                            aes(age, value, group = basis, 
-#                                colour = factor(k_in_stratum))) +
-#     geom_hline(yintercept = 0, linetype = "dashed") +
-#     geom_line(size = 0.8) +
-#     geom_label(data = filter(label_df, stratum != 'global'), 
-#                aes(label = basis), 
-#                fill = "white", show.legend = FALSE, size = 3) +
-#     scale_colour_brewer("k-th basis\nin stratum",
-#                         palette = "Dark2") +
-#     theme_minimal(base_size = 14) +
-#     theme(
-#       strip.text   = element_text(size = 18, face = "bold"),
-#       legend.title = element_text(size = 14, face = "bold"),
-#       legend.text  = element_text(size = 12),
-#       panel.grid   = element_blank()
-#     ) +
-#     labs(
-#       x     = "Age",
-#       y     = "Basis function value"
-#     ) +
-#     facet_wrap(~ stratum, drop = FALSE)
-#   
-#   print(plt_global / plt_stratified)
-# } else {
-#   print(plt_global)
-# }
-
-global_fit <- gam(hCT ~ s(age_sc), data = sim_df)
-plt_1 <- ggplot(sim_df) +
-  facet_wrap(~factor(ROI, levels = ROI_order)) +
-  geom_line(aes(x=age, y=hCT, group=interaction(subject, ROI), color = lobe), 
-            alpha = 0.07, linewidth=0.07) +
-  geom_smooth(aes(x=age, y=hCT, group=ROI, color=lobe), linewidth=1.5, se=F) +
-  geom_line(aes(x = age, y = predict(global_fit)), 
-            alpha = 1, linewidth = 0.8, linetype = 'dotted') +
-  scale_color_viridis_d(option = "B") +
-  theme_dark(base_size = base_size) +
-  theme(panel.background = element_rect(fill = "grey80", colour = "grey60"),
-        legend.position = "none") +
-  labs(x = "Age", y = "hCT")
-plt_2 <- ggplot(sim_df) +
-  geom_line(aes(x=age, y=hCT, group=interaction(subject, ROI), color=lobe), 
-            alpha = 0.07, linewidth=0.1) +
-  geom_smooth(aes(x=age, y=hCT, group=ROI, color=lobe), linewidth=1.3, se=F) +
-  scale_color_viridis_d(option = "B") +
-  theme_dark(base_size = base_size) +
-  theme(panel.background = element_rect(fill = "grey80", colour = "grey60")) +
-  labs(x = "Age", y = "hCT")
-print((plt_1 | plt_2) +
-        plot_annotation(title = 'Smoothed ROI Trajectories by Lobe') &
-        theme(plot.title = element_text(size = 30, hjust = 0.5)))
-
-plt_lobe <- ggplot(sim_df) +
-  geom_line(aes(x=age, y=hCT, 
-                group=interaction(subject, ROI), color=lobe), 
-            alpha = 0.1, linewidth=0.1) +
-  geom_smooth(aes(x=age, y=hCT, group=lobe, color=lobe), 
-              linewidth=1.3, se=F) +
-  scale_color_viridis_d(option = "B") +
-  theme_bw() +
-  labs(x = "Age", y = "hCT", 
-       title = "LOESS Smoothed Trajectories by Lobe")
-print(plt_lobe)
-
-ggplot(sim_df) +
-  facet_wrap(~lobe) +
-  #geom_line(aes(x=age, y=hCT, group=interaction(subject, ROI), color=lobe), alpha = 0.1, linewidth=0.1) +
-  geom_smooth(aes(x=age, y=hCT, group=lobe, color=lobe), 
-              linewidth=1.3, se=T, linetype = "dotted") +
-  geom_smooth(aes(x=age, y=hCT, group=ROI, color=lobe), 
-              linewidth=1, se=F) +
-  scale_color_viridis_d(option = "B") +
-  theme_dark(base_size = base_size) +
-  theme(panel.background = element_rect(fill = "grey80", colour = "grey60")) +
-  labs(x = "Age", y = "hCT", title = "LOESS Smoothed Trajectories by Lobe")
-
-``` -->
 
 # Model Fitting
 ## mgcv
@@ -973,7 +689,6 @@ sim_code_ROI <- nimbleCode({
 })
 
 
-
 ##----- Constants & Data -----
 # Default Constants
 constants_list <- list(
@@ -1000,7 +715,6 @@ data_list <- list(
   age = sim_df$age_sc,
   B = B,
   S = S 
-  # S_inv = solve(S + diag(epsilon_ridge, P))
 )
 
 # Random slopes
@@ -1071,7 +785,6 @@ clusterExport(cl, cluster_export)
 # Load nimble on workers
 clusterEvalQ(cl, {
   library(nimble)
-  library(beepr)
   source('utils.R')
   nimbleOptions(verbose = F)
 })
@@ -1083,7 +796,6 @@ samples_list <- pbapply::pblapply(1:n_chains,function(chain_id) {
   
   # Save to file
   inits <- inits_fn()
-  #saveRDS(inits, file = paste0('inits_chain_', chain_id, '.rds'))
   
   # Build model 
   model <- nimbleModel(sim_code,
@@ -1095,8 +807,6 @@ samples_list <- pbapply::pblapply(1:n_chains,function(chain_id) {
   
   ##----- Samplers -----
   # Block-sample alpha
-  #config$removeSamplers('alpha')
-  #config$addSampler('alpha', type = 'slice')
   
   # Block-sample beta
   config$removeSamplers('beta')
@@ -1117,10 +827,8 @@ samples_list <- pbapply::pblapply(1:n_chains,function(chain_id) {
   # Optionally add ROI RE sampler if needed
   if(!is.na(hemisphere)) {
     ## Remove any conjugate sampler it attached for phi
-    #config$removeSamplers("phi")          # plural API, removes all phi samplers
 
     ## Add the dedicated non-conjugate CAR sampler
-    #config$addSampler("phi", type = "CAR_normal")  # forces non-conjugate path
 
 
     config$removeSamplers('log_sigma_phi')
@@ -1135,7 +843,6 @@ samples_list <- pbapply::pblapply(1:n_chains,function(chain_id) {
   
   if (subj_model == 'G') {
     monitors <- c('eta_pred')
-    # config$addMonitors('s_age')
   } else if (subj_model == 'GS') {
     config$removeSamplers('beta_subj')
     config$addSampler('beta_subj', type = 'RW_block', 
@@ -1154,7 +861,6 @@ samples_list <- pbapply::pblapply(1:n_chains,function(chain_id) {
                           thin = thin,
                           nchains = 1,
                           samplesAsCodaMCMC = TRUE,
-                          #progressBar = show_progress,
                           inits = inits)
   
 }, cl = cl)
@@ -1205,7 +911,6 @@ labels_alpha <- setNames(paste0("alpha[", 0:(dim_0-1), "]"), params_alpha)
 labels_beta <- setNames(paste0("beta[", 1:P, "]"), params_beta)
 params_coeffs <- c(labels_alpha, labels_beta)
 params_labels <- c(params_coeffs, params_labels)
-#params_levels <- c('alpha', params_varcomp, params_beta)
 samples_long$parameter <- factor(samples_long$parameter, levels = params)
 
 # True values for regression coefficients
