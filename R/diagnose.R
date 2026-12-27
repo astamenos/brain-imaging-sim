@@ -1,65 +1,3 @@
-# ----- Init Functions ----
-# Model G
-inits_fn <- function() {
-  init_list <- list(
-    alpha = as.numeric(mvtnorm::rmvnorm(
-      1,
-      matrix(alpha_hat, ncol = 1),
-      sigma = 0.1 * diag(dim_0)
-    )),
-    #alpha = rnorm(P_fixed, alpha_hat[-1], 0.1),
-    beta = as.numeric(mvtnorm::rmvnorm(
-      1,
-      matrix(beta_hat, ncol = 1),
-      sigma = 0.1 * diag(P)
-    )),
-
-    # Subject-level random effects
-    #z_theta = rnorm(n_subjects, 0, 1),
-
-    # Always include log_sigma and log_sigma_theta
-    log_sigma = rnorm(1, constants_list$mu_sigma, sd = constants_list$nu_sigma),
-    log_sigma_theta = rnorm(
-      n_ROI,
-      constants_list$mu_sigma_theta,
-      sd = constants_list$nu_sigma_theta
-    ),
-
-    # Smoothing parameter
-    log_tau = rnorm(1, constants_list$mu_tau, sd = 0.1)
-  )
-  
-  # Add random slope REs if needed
-  if (RE_slopes) {
-    init_list$z_delta <- rnorm(n_subjects, 0, 1)
-    init_list$log_sigma_delta <- rnorm(1, sigma_hat_delta, sd = constants_list$nu_sigma_delta)
-  }
-  
-  # Add ROI-specific REs if hemisphere is set
-  theta <- matrix(NA, nrow = n_subjects, ncol = n_ROI)
-  if (!is.na(hemisphere)) {
-    init_list$phi <- rnorm(n_ROI, 0, 0.1)
-    init_list$log_sigma_phi <- rnorm(1, constants_list$mu_sigma_phi, sd = constants_list$nu_sigma_phi)
-    
-    for (r in 1:n_ROI) {
-      for(i in 1:n_subjects) {
-        theta[i, r] <- rnorm(1, mean = init_list$phi[r], sd = exp(init_list$log_sigma_theta[r]))
-      }
-    }
-  } else {
-    for (r in 1:n_ROI) {
-      for(i in 1:n_subjects) {
-        theta[i, r] <- rnorm(1, mean = 0, sd = exp(init_list$log_sigma_theta[r]))
-      }
-    }
-  }
-  
-  init_list$theta <- theta
-  
-  
-  return(init_list)
-}
-
 # ---------- Coda to Long df ----------
 mcmc_to_long <- function(mcmc_list, keep = NULL, extra_thin = 1L) {
   stopifnot(inherits(mcmc_list, "mcmc.list"))
@@ -208,3 +146,147 @@ plot_densities <- function(parameters, title = "Pooled posterior densities with 
     theme(legend.position = "bottom",
           strip.text = element_text(size = 23))
 }
+
+# Combine into mcmc.list for diagnostics
+samples <- coda::mcmc.list(samples_list)
+rm(samples_list)
+
+# Check convergence
+params <- c(params_alpha, params_beta, params_varcomp)
+gelman_rubin <- coda::gelman.diag(samples[,params], 
+                                  multivariate = T)
+print(gelman_rubin)
+print(coda::effectiveSize(samples[, params]))
+
+# Plot traceplots
+samples_long <- mcmc_to_long(samples, keep = params)
+
+# Convert to original scale
+samples_long <- samples_long %>%
+  mutate(value = if_else(parameter == 'alpha[1]', 
+                         hCT_scale*value+hCT_center,
+                         hCT_scale*value))
+
+# Truth
+params_truth <- c(
+  tau          = tau_true,
+  sigma        = sigma_true,
+  sigma_theta  = sigma_theta_true,
+  sigma_delta  = NA,   # include only if RE_slopes=TRUE
+  sigma_phi    = sigma_phi_true     # include only if hemisphere not NA
+)
+
+params_labels <- c(
+  tau         = "tau",
+  sigma       = "sigma",
+  sigma_theta = "sigma[theta]",
+  sigma_delta = "sigma[delta]",
+  sigma_phi   = "sigma[phi]"
+)
+
+labels_alpha <- setNames(paste0("alpha[", 0:(dim_0-1), "]"), params_alpha)
+labels_beta <- setNames(paste0("beta[", 1:P, "]"), params_beta)
+params_coeffs <- c(labels_alpha, labels_beta)
+params_labels <- c(params_coeffs, params_labels)
+samples_long$parameter <- factor(samples_long$parameter, levels = params)
+
+# True values for regression coefficients
+if (exists("beta_true")) {
+  names(beta_true) <- params_beta
+  params_truth <- c(beta_true[params_beta], params_truth)
+}
+
+if (exists("alpha_true")) {
+  names(alpha_true) <- params_alpha
+  params_truth <- c(alpha_true[params_alpha[1]],
+                    alpha_true[params_alpha[-1]],
+                    params_truth)
+}
+
+# add per-ROI sigma_theta labels, e.g. sigma[theta[1]], sigma[theta[2]], …
+st_names <- grep("^sigma_theta\\[\\d+\\]$", unique(samples_long$parameter), value = TRUE)
+st_idx   <- as.integer(sub("^sigma_theta\\[(\\d+)\\]$", "\\1", st_names))
+
+# --- ADDED: if per-ROI components exist, replace scalar entries in params_truth/labels with vectorized ones
+if (length(st_names) > 0) {
+  # --- ADDED: remove the scalar placeholders; we will re-add vectorized truths & labels keyed by sampler names
+  params_truth <- params_truth[setdiff(names(params_truth), "sigma_theta")]
+  params_labels <- params_labels[setdiff(names(params_labels), "sigma_theta")]
+  
+  # --- ADDED: add per-ROI truths, broadcasting a scalar if needed
+  if (length(sigma_theta_true) == 1L) {
+    params_truth <- c(params_truth,
+                      setNames(rep(sigma_theta_true, length(st_names)),
+                               st_names)
+    )
+  } else {
+    stopifnot(length(sigma_theta_true) >= max(st_idx))
+    params_truth <- c(params_truth,
+                      setNames((sigma_theta_true[st_idx]),
+                               st_names)
+    )
+  }
+  
+  # --- ADDED: add corresponding labels, e.g., "sigma[theta[3]]" mapped to "sigma_theta[3]"
+  params_labels <- c(params_labels,
+                     setNames(paste0("sigma[theta[", st_idx, "]]"),
+                              st_names)
+  )
+}
+
+# --- ADDED: rebuild the unified parameter order to include sigma_theta[i] panels
+params_all <- union(params, names(params_labels))
+
+# --- ADDED: re-align factor levels once, using the unified set
+samples_long$parameter <- factor(samples_long$parameter, levels = params_all)
+
+# --- ADDED: rebuild truth_df against the unified levels to avoid stray "NA" facets or missing vlines
+truth_df <- tibble::enframe(params_truth, name = "parameter", value = "true") %>%
+  dplyr::semi_join(tibble::tibble(parameter = params_all), by = "parameter") %>%
+  dplyr::mutate(parameter = factor(parameter, levels = params_all))
+
+# --- ADDED: final labeler using your labels plus the per-ROI sigma_theta labels
+lab_fun <- labeller(parameter = as_labeller(params_labels, label_parsed))
+
+# Keep only truths that appear in monitors
+truth_df <- tibble::enframe(params_truth, name = "parameter", value = "true") %>%
+  dplyr::semi_join(tibble::tibble(parameter = params), by = "parameter") %>%
+  dplyr::mutate(parameter = factor(parameter, levels = params))
+samples_long$parameter <- factor(samples_long$parameter,
+                                 levels = names(params_labels))
+truth_df$parameter   <- factor(truth_df$parameter,
+                               levels = names(params_labels))
+lab_fun <- labeller(parameter = as_labeller(params_labels, label_parsed))
+
+# Summaries for pooled posterior CIs per parameter
+CI_df <- samples_long %>%
+  group_by(parameter) %>%
+  summarize(
+    q025 = quantile(value, 0.025),
+    q25  = quantile(value, 0.25),
+    q50  = median(value),
+    q75  = quantile(value, 0.75),
+    q975 = quantile(value, 0.975),
+    .groups = "drop"
+  ) %>%
+  # add x-span for trace ribbons
+  mutate(
+    xmin_trace = min(samples_long$iteration),
+    xmax_trace = max(samples_long$iteration)
+  ) %>%
+  left_join(truth_df, by = "parameter") %>%
+  mutate(
+    capture_truth = if_else(true >= q025 & true <= q975, T, F)
+  )
+
+# Compute pooled density curves per parameter
+dens_df <- samples_long %>%
+  group_by(parameter) %>%
+  do({
+    dd <- density(.$value, adjust = 1.2)
+    tibble(x = dd$x, y = dd$y)
+  }) %>%
+  left_join(CI_df, by = "parameter")
+
+# optional burn-in marker (set to NA to hide)
+burn_iter <- NA_integer_  # e.g., burn_iter <- 8000
