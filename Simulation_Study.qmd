@@ -54,12 +54,10 @@ set.seed(123)
 
 # Simulation settings
 n_subjects <- 500L
-# Simulated ROIs, grouped by lobe. Add names (from R/regions.R) to scale up.
-sim_ROIs <- list(
-  parietal  = c("ifpl", "supl", "postcn"),
-  temporal  = c("bankssts", "sutm", "mdtm"),
-  occipital = c("locc", "cuneus", "pericc")
-)
+# Simulated ROIs: all 34 Desikan-Killiany regions (one hemisphere).
+# For a quick test, replace with a connected subset grouped by lobe.
+source('R/rois.R')
+sim_ROIs <- lobe_map[names(lobe_map) != "global"]
 n_ROI <- sum(lengths(sim_ROIs))
 n_lobes <- length(sim_ROIs)
 n_timepoints <- 4L
@@ -179,6 +177,7 @@ source('R/diagnose.R')
 ```
 
 ```{r traceplots}
+#| fig-height: 22
 # Show plots
 p_trace_varcomp <- plot_traceplot(params_varcomp, 'Traceplots of Variance Components')
 p_trace_coeffs <- plot_traceplot(params_coeffs, 'Traceplots of Regression Coefficients')

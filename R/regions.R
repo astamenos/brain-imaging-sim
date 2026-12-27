@@ -5,19 +5,6 @@ lobe_coords <- tibble::tibble(
   rotation = pi*c(-7/10, -7/10, -1/3, 0, 3/5, -3/5, NA)
 )
 
-# Define lobes manually
-lobe_map <- list(
-  global = c("global"),
-  frontal   = c("cdmdfr", "frpole", "lobfr", "mobfr", "paracn", "parsopc", "parsobis", 
-                "parstgris", "precn", "rrmdfr", "sufr"),
-  parietal  = c("ifpl", "pc", "postcn", "sm", "supl"),
-  temporal  = c("bankssts", "ehinal", "fusiform", "iftm", "mdtm", "parahpal", 
-                "sutm", "tmpole", "trvtm"),
-  occipital = c("cuneus", "lingual", "locc", "pericc"),
-  cingulate = c("cdacate", "ihcate", "ptcate", "rracate"),
-  insula   = c("insula")
-)
-
 # Define adjacency relationships between ROI
 connections <- list(
   # Frontal Lobe
