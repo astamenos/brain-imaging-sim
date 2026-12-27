@@ -9,9 +9,7 @@ simulate_CT <- function(n_subjects=n_subjects, n_timepoints=n_timepoints, n_ROI=
     ROI       = ROI,
     eventname = eventname
   ) %>%
-    mutate(lobe = case_when(ROI %in% 1:3 ~ 1,
-                            ROI %in% 4:6 ~ 2,
-                            ROI %in% 7:9 ~ 3))
+    mutate(lobe = rep(seq_along(sim_ROIs), lengths(sim_ROIs))[ROI])
 
   age_grid <- seq(age_range[1], age_range[2], by = grid_increm)
 
@@ -31,8 +29,8 @@ simulate_CT <- function(n_subjects=n_subjects, n_timepoints=n_timepoints, n_ROI=
   # Subject-level ROI effects: theta_{i,r} ~ N(phi_r, sigma_theta_true)
   z <- matrix(mvtnorm::rmvnorm(1, sigma = diag(n_ROI)), nrow = n_ROI)
   
-  D_l <- diag(wb_sub$temporal$num)  
-  Q_l <- pow(sigma_phi_true, -2)*(D_l - W_l$temporal)
+  D_l <- diag(nb_sim$num)  
+  Q_l <- pow(sigma_phi_true, -2)*(D_l - W)
   
   L_l <- chol(Q_l + epsilon_ridge*diag(n_ROI))
   phi <- backsolve(L_l, z)

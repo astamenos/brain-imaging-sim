@@ -230,14 +230,10 @@ if(T) {
 }
 
 
-# Subset adjacency matrix
-wb_sub <- list()
-W_l <- list()
-for(lobe in lobe_levels[-7]) {
-  sub_ROIs <- ROI_lobe$ROI[ROI_lobe$lobe == lobe]
-  W_l[[lobe]] <- adj_matrix[sub_ROIs, sub_ROIs, drop = FALSE]
-
-  # nb from subsetted adjacency matrix
-  nb_sub  <- mat2listw(W_l[[lobe]], style = "B", zero.policy = TRUE)$neighbours
-  wb_sub[[lobe]]  <- nb2WB(nb_sub)
-}
+# Adjacency among the simulated ROIs (row order = ROI index)
+sel <- unlist(sim_ROIs, use.names = FALSE)
+W <- adj_matrix[sel, sel]
+stopifnot(igraph::is_connected(
+  graph_from_adjacency_matrix(W, mode = "undirected")
+))
+nb_sim <- nb2WB(mat2listw(W, style = "B", zero.policy = TRUE)$neighbours)

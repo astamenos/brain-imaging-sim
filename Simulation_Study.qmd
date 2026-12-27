@@ -54,12 +54,19 @@ set.seed(123)
 
 # Simulation settings
 n_subjects <- 500L
-n_ROI <- 9L
-n_lobes <- 3L
+# Simulated ROIs, grouped by lobe. Add names (from R/regions.R) to scale up.
+sim_ROIs <- list(
+  parietal  = c("ifpl", "supl", "postcn"),
+  temporal  = c("bankssts", "sutm", "mdtm"),
+  occipital = c("locc", "cuneus", "pericc")
+)
+n_ROI <- sum(lengths(sim_ROIs))
+n_lobes <- length(sim_ROIs)
 n_timepoints <- 4L
 alpha_true <- c(3, -2)
 sigma_true <- 0.1
-sigma_theta_true <- rep(seq(0.1, 0.6, length.out = n_ROI/3), 3)
+sigma_theta_true <- unlist(lapply(lengths(sim_ROIs), function(n) seq(0.1, 0.6, length.out = n)),
+                           use.names = FALSE)
 sigma_delta_true <- 0.4
 sigma_phi_true <- 0.5
 tau_true <- 0.5
@@ -79,7 +86,6 @@ grid_increm <- 0.5
 
 # Model arguments
 hemisphere <- 'LH' #[NA, 'LH', 'RH']
-lobe_model <- 'temporal'
 stratify_by <- 'lobe'
 RE_slopes <- F
 subj_model <- 'G'
