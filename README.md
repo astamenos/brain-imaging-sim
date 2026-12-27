@@ -36,7 +36,7 @@ Requires R, Quarto, a LaTeX installation, and a C++ toolchain for NIMBLE.
 
 ```r
 install.packages(c(
-  "coda", "ggforce", "ggraph", "igraph", "lme4", "mgcv", "mvtnorm",
+  "coda", "data.table", "ggforce", "ggraph", "igraph", "lme4", "mgcv", "mvtnorm",
   "nimble", "patchwork", "pbapply", "pracma", "reshape2", "spdep",
   "tidygraph", "tidyverse", "viridis"
 ))
