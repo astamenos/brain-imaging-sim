@@ -89,6 +89,30 @@ Here $r \sim r'$ denotes neighboring regions (binary weights, hand-specified). N
 
 The hats come from a preliminary `lme4` fit to the same data. These priors are therefore empirical Bayes.
 
+```mermaid
+flowchart TD
+    tau["τ<br/>log τ ~ N(log τ̂, 1)"]
+    sphi["σ_φ<br/>log σ_φ ~ N(log σ̂_φ, 1)"]
+    sth["σ_θ,r<br/>log σ_θ,r ~ N(log σ̂_θ, 1)"]
+    sig["σ<br/>log σ ~ N(log σ̂, 1)"]
+    alpha["α<br/>α_p ~ N(0, 10²)"]
+    beta["β_ℓ (lobe)<br/>β_ℓ ~ N₂(0, τ² S⁻¹)"]
+    phi["φ (region)<br/>φ ~ CAR(W, σ_φ), Σφ_r = 0"]
+    theta["θ_ri (subject × region)<br/>θ_ri ~ N(φ_r, σ²_θ,r)"]
+    eta["η_rij = x_ijᵀα + b_ijᵀβ_ℓ(r) + θ_ri"]
+    y(["y_rij ~ N(η_rij, σ²)"])
+
+    tau --> beta
+    sphi --> phi
+    phi --> theta
+    sth --> theta
+    alpha --> eta
+    beta --> eta
+    theta --> eta
+    eta --> y
+    sig --> y
+```
+
 ### What lobes do
 
 A region's lobe decides which spline it follows. Lobe trajectories do not pool toward a global curve.
